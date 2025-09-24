@@ -90,6 +90,10 @@
 #include "ggml-et.h"
 #endif
 
+#ifdef GGML_USE_NEURON
+#include "ggml-neuron.h"
+#endif
+
 namespace fs = std::filesystem;
 
 static std::string path_str(const fs::path & path) {
@@ -155,6 +159,9 @@ struct ggml_backend_registry {
 #endif
 #ifdef GGML_USE_CANN
         register_backend(ggml_backend_cann_reg());
+#endif
+#ifdef GGML_USE_NEURON
+        register_backend(ggml_backend_neuron_reg());
 #endif
 #ifdef GGML_USE_BLAS
         register_backend(ggml_backend_blas_reg());
