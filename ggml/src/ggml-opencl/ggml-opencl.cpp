@@ -11196,6 +11196,7 @@ static void ggml_cl_moe_combine_fused(ggml_backend_t backend, const ggml_tensor 
 inline bool use_q4k_tiled(const ggml_backend_opencl_context *backend_ctx, const ggml_tensor *tensor);   // defined below (used by the GLU-subgraph fuse check)
 inline bool use_q4_k_bin_kernels(const ggml_backend_opencl_context *backend_ctx, const ggml_tensor *tensor);
 inline bool use_adreno_kernels(const ggml_backend_opencl_context *backend_ctx, const ggml_tensor *tensor);   // defined below
+static inline bool use_flat_gemv_for_large_m_q4_K(const ggml_backend_opencl_context *backend_ctx, const ggml_tensor *tensor);   // defined below
 
 static bool ggml_opencl_can_fuse(const ggml_backend_opencl_context * backend_ctx, const struct ggml_cgraph * cgraph, int node_idx, std::initializer_list<enum ggml_op> ops) {
 
@@ -11247,6 +11248,11 @@ static bool ggml_opencl_can_fuse(const ggml_backend_opencl_context * backend_ctx
         // the fused kernel reads the standard noshuffle image layout; the tiled
         // layout packs weights differently -> defer those to the per-op path
         if (use_q4k_tiled(backend_ctx, gate->src[0]) || use_q4k_tiled(backend_ctx, up->src[0])) {
+            return false;
+        }
+        // the flat path converts the weight to SoA, not the noshuffle image
+        if (use_flat_gemv_for_large_m_q4_K(backend_ctx, gate->src[0]) ||
+            use_flat_gemv_for_large_m_q4_K(backend_ctx, up->src[0])) {
             return false;
         }
         // q4_K bin kernel requires 32b transposed layout, not compatible with the fused gemv
@@ -12034,6 +12040,16 @@ inline bool enable_adreno_trans_weight(const ggml_backend_opencl_context *backen
     return ((elem_num < 128 * 1024 * 1024) && adreno_kernel && shape_ok);  // max element num: 2**27
 }
 
+// E031 m>=512 K-quant path: 0 = CPU fallback, 1 = GPU generic/flat (default),
+// 2 = GPU Adreno noshuffle. The noshuffle GEMM miscompiles for n>=2 on E031, and
+// the flat GEMV miscompiles at vocab scale, so the generic path is used for
+// mid-size weights and vocab-scale stays on CPU.
+static int e031_m512_mode() {
+    static const char * e = getenv("GGML_OPENCL_E031_M512");
+    static const int mode = e ? atoi(e) : 1;
+    return mode;
+}
+
 inline bool enable_adreno_trans_weight_q5_K(const ggml_backend_opencl_context *backend_ctx, const ggml_tensor *tensor) {
     if (!use_adreno_kernels(backend_ctx, tensor)) {
         return false;
@@ -12041,7 +12057,7 @@ inline bool enable_adreno_trans_weight_q5_K(const ggml_backend_opencl_context *b
 
     // Same E031.45 noshuffle GEMM bug as q4_K/q6_K: wrong results for ne[1] >= 512.
     // Use the generic (flat) path instead.
-    if (backend_ctx->noshuffle_gemm_m512_broken &&
+    if (e031_m512_mode() != 2 && backend_ctx->noshuffle_gemm_m512_broken &&
         tensor->ne[1] >= 512 && tensor->ne[2] == 1 && tensor->ne[3] == 1) {
         return false;
     }
@@ -12155,7 +12171,7 @@ static inline bool use_flat_gemv_for_large_m_q4_K(const ggml_backend_opencl_cont
 
     if (backend_ctx->noshuffle_gemm_m512_broken &&
         tensor->ne[1] >= 512 && tensor->ne[2] == 1 && tensor->ne[3] == 1) {
-        return true;
+        return e031_m512_mode() != 2;
     }
 
     if (tensor->ne[2] != 1 || tensor->ne[3] != 1 || use_q4k_tiled(backend_ctx, tensor)) {
@@ -12206,7 +12222,7 @@ static inline bool use_flat_gemv_for_large_m_q6_K(const ggml_backend_opencl_cont
     // Route to the flat path.
     if (backend_ctx->noshuffle_gemm_m512_broken &&
         tensor->ne[1] >= 512 && tensor->ne[2] == 1 && tensor->ne[3] == 1) {
-        return true;
+        return e031_m512_mode() != 2;
     }
 
     if (!flat_large_m_enabled()) {
@@ -12645,13 +12661,14 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
                     op->src[0]->ne[1] >= 32768) {   // vocab-scale weight; no FFN/attn weight is this tall
                     return false;
                 }
-                // The m>=512 q4_K/q5_K/q6_K weights route to the generic (flat) path
-                // on the E031 compiler, whose mul_mv kernels deviate from the CPU
-                // dequant (up to ~4%, data-dependent). Send them to CPU for exactness.
+                // E031 miscompiles the noshuffle GEMM (n>=2) for ne1>=512, so these
+                // weights take the generic/flat path. That path is correct at FFN/attn
+                // sizes, but its GEMV miscompiles at vocab scale, which stays on CPU.
+                // GGML_OPENCL_E031_M512=0 restores the full CPU fallback.
                 if (backend_ctx->noshuffle_gemm_m512_broken &&
                     (op->src[0]->type == GGML_TYPE_Q4_K || op->src[0]->type == GGML_TYPE_Q5_K ||
                      op->src[0]->type == GGML_TYPE_Q6_K) &&
-                    op->src[0]->ne[1] >= 512) {
+                    (e031_m512_mode() == 0 ? op->src[0]->ne[1] >= 512 : op->src[0]->ne[1] >= 32768)) {
                     return false;
                 }
                 return (op->src[1]->type == GGML_TYPE_F32 || op->src[1]->type == GGML_TYPE_F16) && ggml_is_contiguous(op->src[0]) && ggml_is_contiguous(op->src[1]);
