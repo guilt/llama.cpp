@@ -165,9 +165,9 @@ kernel void kernel_transpose_32_16_smalln(
     const int j  = get_global_id(1);
     half v0 = 0, v1 = 0, v2 = 0, v3 = 0;
     const int t0 = j*4 + 0, t1 = j*4 + 1, t2 = j*4 + 2, t3 = j*4 + 3;
-    if (t0 < (int)n) { const int idx = ki*n + t0; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v0 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
-    if (t1 < (int)n) { const int idx = ki*n + t1; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v1 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
-    if (t2 < (int)n) { const int idx = ki*n + t2; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v2 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
-    if (t3 < (int)n) { const int idx = ki*n + t3; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v3 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
+    if (t0 < (int)n) { const int idx = t0*k + ki; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v0 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
+    if (t1 < (int)n) { const int idx = t1*k + ki; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v1 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
+    if (t2 < (int)n) { const int idx = t2*k + ki; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v2 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
+    if (t3 < (int)n) { const int idx = t3*k + ki; const float4 v = read_imagef(input, idx >> 2); const int comp = idx & 3; v3 = convert_half(comp == 0 ? v.x : comp == 1 ? v.y : comp == 2 ? v.z : v.w); }
     write_imageh(output, ki*padded_rows + j, (half4)(v0, v1, v2, v3));
 }
