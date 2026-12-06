@@ -88,7 +88,6 @@
 #include <cfloat>
 #include <initializer_list>
 #include <limits>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <cstdarg>
@@ -890,7 +889,7 @@ ggml_cuda_graph * ggml_backend_cuda_context::cuda_graph(const void * first_node_
 
     auto it = cuda_graphs.find(first_node_ptr);
     if (it == cuda_graphs.end()) {
-        it = cuda_graphs.emplace(first_node_ptr, std::make_unique<ggml_cuda_graph>()).first;
+        it = cuda_graphs.insert(std::make_pair(first_node_ptr, std::make_unique<ggml_cuda_graph>())).first;
     }
     it->second->last_used_time = time_now;
     return it->second.get();
@@ -975,7 +974,7 @@ bool ggml_cuda_kernel_can_use_pdl(const void * kernel) {
     // We have to guard on a loaded kernel's PTX version so a kernel forward-JIT'ed
     // from pre-Hopper PTX to a Hopper-or-newer GPU does not opt into PDL.
     const bool can_use_pdl = attr.ptxVersion >= 90;
-    cache.emplace(key, can_use_pdl);
+    cache.insert(std::make_pair(key, can_use_pdl));
     return can_use_pdl;
 }
 #endif // defined(GGML_CUDA_USE_PDL)
@@ -6051,7 +6050,7 @@ static void ggml_backend_cuda_graph_optimize(ggml_backend_t backend, ggml_cgraph
 
                 std::unordered_map<const ggml_tensor *, ggml_cuda_concurrent_event> & concurrent_events = cuda_ctx->stream_context().concurrent_events;
                 GGML_ASSERT(concurrent_events.find(root_node) == concurrent_events.end());
-                concurrent_events.emplace(root_node, std::move(concurrent_event));
+                concurrent_events.insert(std::make_pair(root_node, std::move(concurrent_event)));
                 GGML_LOG_DEBUG("Adding stream at node %s %p\n", root_node->name, root_node);
                 concurrent_node_ranges.emplace_back(fork_node_idx, join_node_idx);
 
