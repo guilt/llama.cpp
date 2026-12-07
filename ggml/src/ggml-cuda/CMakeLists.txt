@@ -147,6 +147,14 @@ if (CUDAToolkit_FOUND)
         add_compile_definitions(GGML_CUDA_FORCE_CUBLAS)
     endif()
 
+    if (GGML_CUDA_NO_CUB)
+        add_compile_definitions(GGML_CUDA_NO_CUB)
+    endif()
+
+    if (GGML_CUDA_NO_NVML)
+        add_compile_definitions(GGML_CUDA_NO_NVML)
+    endif()
+
     if (GGML_CUDA_NO_VMM)
         add_compile_definitions(GGML_CUDA_NO_VMM)
     endif()
