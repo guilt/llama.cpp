@@ -1966,9 +1966,22 @@ static void ggml_cuda_mul_mat_cublas_impl(ggml_backend_cuda_context & ctx, const
             s02 *= src0_bs;
             s03 *= src0_bs;
         } else {
-            const auto convert_func = traits::convert_nc(src0->type);
-            GGML_ASSERT(convert_func != nullptr);
-            convert_func(src0->data, src0_alloc.get(), ne00, ne01, ne02, ne03, s01, s02, s03, main_stream);
+            const auto convert_nc_func = traits::convert_nc(src0->type);
+            if (convert_nc_func != nullptr) {
+                convert_nc_func(src0->data, src0_alloc.get(), ne00, ne01, ne02, ne03, s01, s02, s03, main_stream);
+            } else {
+                const auto convert_func = traits::convert(src0->type);
+                GGML_ASSERT(convert_func != nullptr);
+                for (int64_t i3 = 0; i3 < ne03; ++i3) {
+                    for (int64_t i2 = 0; i2 < ne02; ++i2) {
+                        for (int64_t i1 = 0; i1 < ne01; ++i1) {
+                            const char * src_row = (const char *) src0->data + i3*nb03 + i2*nb02 + i1*nb01;
+                            cuda_t * dst_row = src0_alloc.get() + ((i3*ne02 + i2)*ne01 + i1)*ne00;
+                            convert_func(src_row, dst_row, ne00, main_stream);
+                        }
+                    }
+                }
+            }
             s01 = ne00;
             s02 = ne01*s01;
             s03 = ne02*s02;
@@ -1991,9 +2004,22 @@ static void ggml_cuda_mul_mat_cublas_impl(ggml_backend_cuda_context & ctx, const
             s12 *= src1_bs;
             s13 *= src1_bs;
         } else {
-            const auto convert_func = traits::convert_nc(src1->type);
-            GGML_ASSERT(convert_func != nullptr);
-            convert_func(src1->data, src1_alloc.get(), ne10, ne11, ne12, ne13, s11, s12, s13, main_stream);
+            const auto convert_nc_func = traits::convert_nc(src1->type);
+            if (convert_nc_func != nullptr) {
+                convert_nc_func(src1->data, src1_alloc.get(), ne10, ne11, ne12, ne13, s11, s12, s13, main_stream);
+            } else {
+                const auto convert_func = traits::convert(src1->type);
+                GGML_ASSERT(convert_func != nullptr);
+                for (int64_t i3 = 0; i3 < ne13; ++i3) {
+                    for (int64_t i2 = 0; i2 < ne12; ++i2) {
+                        for (int64_t i1 = 0; i1 < ne11; ++i1) {
+                            const char * src_row = (const char *) src1->data + i3*nb13 + i2*nb12 + i1*nb11;
+                            cuda_t * dst_row = src1_alloc.get() + ((i3*ne12 + i2)*ne11 + i1)*ne10;
+                            convert_func(src_row, dst_row, ne10, main_stream);
+                        }
+                    }
+                }
+            }
             s11 = ne10;
             s12 = ne11*s11;
             s13 = ne12*s12;
